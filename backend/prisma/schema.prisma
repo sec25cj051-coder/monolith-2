@@ -1,0 +1,536 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PATIENT
+  CAREGIVER
+  DOCTOR
+  PHARMACIST
+  ASHA
+  ADMIN
+}
+
+enum Language {
+  EN
+  TA
+  HI
+}
+
+enum ReportStatus {
+  UPLOADED
+  OCR_PENDING
+  OCR_COMPLETED
+  OCR_FAILED
+  VERIFIED
+  REJECTED
+}
+
+enum OcrStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  CORRECTED
+  REJECTED
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum MedicineIntakeStatus {
+  SCHEDULED
+  TAKEN
+  MISSED
+  SKIPPED
+}
+
+enum ConsentStatus {
+  PENDING
+  GRANTED
+  REVOKED
+  EXPIRED
+}
+
+enum NotificationType {
+  MEDICINE_REMINDER
+  MISSED_MEDICINE
+  DISCREPANCY_ALERT
+  ALLERGY_WARNING
+  DUPLICATE_TEST_ALERT
+  CAREGIVER_REQUEST
+  SYSTEM
+  VERIFICATION_REQUEST
+}
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  OCR_RUN
+  TRANSLATION_RUN
+  PRESCRIPTION_WRITE
+  CONSENT_GRANT
+  CONSENT_REVOKE
+  TEMPORARY_ACCESS
+}
+
+model User {
+  id             String   @id @default(uuid()) @db.Uuid
+  email          String   @unique
+  passwordHash   String
+  fullName       String
+  phone          String?
+  role           UserRole @default(PATIENT)
+  language       Language @default(EN)
+  isActive       Boolean  @default(true)
+  emailVerified  Boolean  @default(false)
+  lastLoginAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  patientProfile   PatientProfile?
+  caregiverProfile CaregiverProfile?
+  doctorProfile    DoctorProfile?
+  pharmacistProfile PharmacistProfile?
+  ashaProfile      AshaProfile?
+
+  medicalReportsAsPatient   MedicalReport[] @relation("MedicalReportPatient")
+  medicalReportsUploaded    MedicalReport[] @relation("MedicalReportUploader")
+  ocrResults                OcrResult[]
+  translations              Translation[]
+  verifiedRecords           VerifiedMedicalRecord[] @relation("VerifiedRecordPatient")
+  recordsVerified           VerifiedMedicalRecord[] @relation("VerifiedRecordVerifier")
+  prescriptions             Prescription[] @relation("PrescriptionPatient")
+  prescriptionsWritten      Prescription[] @relation("PrescriptionDoctor")
+  medicineSchedules         MedicineSchedule[]
+  medicineIntakes           MedicineIntake[] @relation("MedicineIntakePatient")
+  intakesConfirmed          MedicineIntake[] @relation("MedicineIntakeConfirmer")
+  intakeConfirmations       IntakeConfirmation[]
+  pharmacistReviewsWritten  PharmacistReview[] @relation("PharmacistReviewPharmacist")
+  allergies                 Allergy[]
+  duplicateTestAlerts       DuplicateTestAlert[]
+  caregiverConnectionsGiven CaregiverConnection[] @relation("CaregiverConnectionGiver")
+  caregiverConnectionsReceived CaregiverConnection[] @relation("CaregiverConnectionReceiver")
+  temporaryAccessTokens     TemporaryAccessToken[] @relation("TemporaryAccessGrantor")
+  temporaryAccessReceived   TemporaryAccessToken[] @relation("TemporaryAccessRecipient")
+  consentRecordsGiven       ConsentRecord[] @relation("ConsentRecordPatient")
+  consentRecordsRequested   ConsentRecord[] @relation("ConsentRecordRequester")
+  notifications             Notification[]
+  auditLogs                 AuditLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model PatientProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateOfBirth    DateTime?
+  gender         String?
+  bloodGroup     String?
+  address        String?
+  emergencyContact String?
+  emergencyPhone String?
+  medicalHistory String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model CaregiverProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  relationship   String?
+  address        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model DoctorProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  licenseNumber  String?
+  specialization String?
+  hospital       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+  @@index([licenseNumber])
+}
+
+model PharmacistProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  licenseNumber  String?
+  pharmacyName   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+  @@index([licenseNumber])
+}
+
+model AshaProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workerId       String?
+  ward           String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+  @@index([workerId])
+}
+
+model MedicalReport {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        User     @relation("MedicalReportPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  uploadedById   String   @db.Uuid
+  uploadedBy     User     @relation("MedicalReportUploader", fields: [uploadedById], references: [id])
+  title          String
+  originalFileName String
+  storedFilePath String   @db.Text
+  fileSize       Int
+  mimeType       String
+  reportType     String?
+  reportDate     DateTime?
+  status         ReportStatus @default(UPLOADED)
+  detectedLanguage Language?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  ocrResult    OcrResult?
+  translations Translation[] @relation("TranslationReport")
+  verifiedRecords VerifiedMedicalRecord[] @relation("VerifiedRecordReport")
+
+  @@index([patientId])
+  @@index([uploadedById])
+  @@index([status])
+}
+
+model OcrResult {
+  id             String   @id @default(uuid()) @db.Uuid
+  reportId       String   @unique @db.Uuid
+  report         MedicalReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  processedById  String   @db.Uuid
+  processedBy    User     @relation(fields: [processedById], references: [id])
+  selectedLanguages String
+  detectedLanguage Language?
+  rawText        String   @db.Text
+  correctedText  String?  @db.Text
+  confidence     Float?
+  status         OcrStatus @default(PENDING)
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  engine         String   @default("tesseract")
+  processingMs   Int?
+  errorMessage   String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([reportId])
+  @@index([status])
+  @@index([verificationStatus])
+}
+
+model Translation {
+  id             String   @id @default(uuid()) @db.Uuid
+  sourceText     String   @db.Text
+  translatedText String   @db.Text
+  sourceLanguage Language
+  targetLanguage Language
+  engine         String   @default("local")
+  status         String   @default("completed")
+  errorMessage   String?  @db.Text
+  reportId       String?  @db.Uuid
+  report         MedicalReport? @relation("TranslationReport", fields: [reportId], references: [id], onDelete: SetNull)
+  createdById    String   @db.Uuid
+  createdBy      User     @relation(fields: [createdById], references: [id])
+  createdAt      DateTime @default(now())
+
+  @@index([sourceLanguage, targetLanguage])
+  @@index([createdById])
+  @@index([reportId])
+}
+
+model VerifiedMedicalRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        User     @relation("VerifiedRecordPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  reportId       String?  @db.Uuid
+  report         MedicalReport? @relation("VerifiedRecordReport", fields: [reportId], references: [id], onDelete: SetNull)
+  title          String
+  summary        String?  @db.Text
+  originalText   String?  @db.Text
+  verifiedById   String   @db.Uuid
+  verifiedBy     User     @relation("VerifiedRecordVerifier", fields: [verifiedById], references: [id])
+  verifiedAt     DateTime
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([reportId])
+  @@index([verifiedById])
+}
+
+model Prescription {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        User     @relation("PrescriptionPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId       String   @db.Uuid
+  doctor         User     @relation("PrescriptionDoctor", fields: [doctorId], references: [id])
+  title          String
+  diagnosis      String?  @db.Text
+  status         PrescriptionStatus @default(DRAFT)
+  validFrom      DateTime?
+  validUntil     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  medicines      Medicine[]
+  pharmacistReviews PharmacistReview[]
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([status])
+}
+
+model Medicine {
+  id             String   @id @default(uuid()) @db.Uuid
+  prescriptionId String   @db.Uuid
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  name           String
+  originalName   String?
+  dosage         String
+  unit           String?
+  frequency      String?
+  instructions   String?  @db.Text
+  originalInstructions String? @db.Text
+  route          String?
+  durationDays   Int?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  schedules      MedicineSchedule[]
+
+  @@index([prescriptionId])
+  @@index([isActive])
+}
+
+model MedicineSchedule {
+  id             String   @id @default(uuid()) @db.Uuid
+  medicineId     String   @db.Uuid
+  medicine       Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  patientId      String   @db.Uuid
+  patient        User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  timeOfDay      String
+  daysOfWeek     String
+  startDate      DateTime
+  endDate        DateTime?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  intakes        MedicineIntake[]
+
+  @@index([medicineId])
+  @@index([patientId])
+  @@index([timeOfDay])
+  @@index([isActive])
+}
+
+model MedicineIntake {
+  id             String   @id @default(uuid()) @db.Uuid
+  scheduleId     String   @db.Uuid
+  schedule       MedicineSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  patientId      String   @db.Uuid
+  patient        User     @relation("MedicineIntakePatient", fields: [patientId], references: [id], onDelete: Cascade)
+  scheduledAt    DateTime
+  takenAt        DateTime?
+  status         MedicineIntakeStatus @default(SCHEDULED)
+  confirmedById  String?  @db.Uuid
+  confirmedBy    User?    @relation("MedicineIntakeConfirmer", fields: [confirmedById], references: [id])
+  confirmation   IntakeConfirmation?
+  notes          String?  @db.Text
+
+  @@index([scheduleId])
+  @@index([patientId])
+  @@index([scheduledAt])
+  @@index([status])
+}
+
+model IntakeConfirmation {
+  id             String   @id @default(uuid()) @db.Uuid
+  intakeId       String   @unique @db.Uuid
+  intake         MedicineIntake @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  confirmedById  String   @db.Uuid
+  confirmedBy    User     @relation(fields: [confirmedById], references: [id])
+  method         String?
+  confirmedAt    DateTime @default(now())
+  notes          String?  @db.Text
+
+  @@index([intakeId])
+  @@index([confirmedById])
+}
+
+model Allergy {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  allergen       String
+  reaction       String?  @db.Text
+  severity       String?
+  source         String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([isActive])
+}
+
+model DuplicateTestAlert {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  testName       String
+  previousTestDate DateTime?
+  currentReportId String? @db.Uuid
+  severity       String?
+  isResolved     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  resolvedAt     DateTime?
+
+  @@index([patientId])
+  @@index([isResolved])
+}
+
+model CaregiverConnection {
+  id             String   @id @default(uuid()) @db.Uuid
+  giverId        String   @db.Uuid
+  giver          User     @relation("CaregiverConnectionGiver", fields: [giverId], references: [id])
+  receiverId     String   @db.Uuid
+  receiver       User     @relation("CaregiverConnectionReceiver", fields: [receiverId], references: [id])
+  status         String   @default("pending")
+  consentGranted Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([giverId])
+  @@index([receiverId])
+  @@index([status])
+}
+
+model TemporaryAccessToken {
+  id             String   @id @default(uuid()) @db.Uuid
+  token          String   @unique
+  grantedById    String   @db.Uuid
+  grantedBy      User     @relation("TemporaryAccessGrantor", fields: [grantedById], references: [id])
+  patientId      String   @db.Uuid
+  patient        User     @relation("TemporaryAccessRecipient", fields: [patientId], references: [id])
+  purpose        String
+  expiresAt      DateTime
+  isUsed         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([token])
+  @@index([patientId])
+  @@index([expiresAt])
+}
+
+model ConsentRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        User     @relation("ConsentRecordPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  requesterId    String   @db.Uuid
+  requester      User     @relation("ConsentRecordRequester", fields: [requesterId], references: [id])
+  scope          String
+  status         ConsentStatus @default(PENDING)
+  grantedAt      DateTime?
+  revokedAt      DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([requesterId])
+  @@index([status])
+}
+
+model Notification {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           NotificationType
+  title          String
+  message        String   @db.Text
+  language       Language @default(EN)
+  isRead         Boolean  @default(false)
+  readAt         DateTime?
+  link           String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String?  @db.Uuid
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action         AuditAction
+  entity         String?
+  entityId       String?
+  details        String?  @db.Text
+  ipAddress      String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model PharmacistReview {
+  id             String   @id @default(uuid()) @db.Uuid
+  prescriptionId String   @db.Uuid
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  pharmacistId   String   @db.Uuid
+  pharmacist     User     @relation("PharmacistReviewPharmacist", fields: [pharmacistId], references: [id])
+  status         String   @default("pending")
+  notes          String?  @db.Text
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([prescriptionId])
+  @@index([pharmacistId])
+}

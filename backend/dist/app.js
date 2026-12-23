@@ -1,0 +1,50 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.createApp = createApp;
+require("express-async-errors");
+const express_1 = __importDefault(require("express"));
+const cors_1 = __importDefault(require("cors"));
+const helmet_1 = __importDefault(require("helmet"));
+const express_rate_limit_1 = __importDefault(require("express-rate-limit"));
+const cookie_parser_1 = __importDefault(require("cookie-parser"));
+const env_1 = require("./config/env");
+const error_1 = require("./middleware/error");
+const auth_routes_1 = __importDefault(require("./routes/auth.routes"));
+const report_routes_1 = __importDefault(require("./routes/report.routes"));
+const ocr_routes_1 = __importDefault(require("./routes/ocr.routes"));
+const translation_routes_1 = __importDefault(require("./routes/translation.routes"));
+const voice_routes_1 = __importDefault(require("./routes/voice.routes"));
+const medical_routes_1 = __importDefault(require("./routes/medical.routes"));
+const notification_routes_1 = __importDefault(require("./routes/notification.routes"));
+const consent_routes_1 = __importDefault(require("./routes/consent.routes"));
+const caregiver_routes_1 = __importDefault(require("./routes/caregiver.routes"));
+const user_routes_1 = __importDefault(require("./routes/user.routes"));
+function createApp() {
+    const app = (0, express_1.default)();
+    app.set("trust proxy", 1);
+    app.use((0, helmet_1.default)());
+    app.use((0, cors_1.default)({ origin: env_1.env.CORS_ORIGIN, credentials: true }));
+    app.use(express_1.default.json({ limit: "10mb" }));
+    app.use(express_1.default.urlencoded({ extended: true }));
+    app.use((0, cookie_parser_1.default)());
+    const apiLimiter = (0, express_rate_limit_1.default)({ windowMs: 15 * 60 * 1000, max: 500, standardHeaders: true, legacyHeaders: false });
+    app.use("/api", apiLimiter);
+    app.get("/health", (_req, res) => res.json({ status: "ok", service: "caretrail-backend" }));
+    app.use("/api/auth", auth_routes_1.default);
+    app.use("/api/reports", report_routes_1.default);
+    app.use("/api/ocr", ocr_routes_1.default);
+    app.use("/api/translation", translation_routes_1.default);
+    app.use("/api/voice", voice_routes_1.default);
+    app.use("/api/medical", medical_routes_1.default);
+    app.use("/api/notifications", notification_routes_1.default);
+    app.use("/api/consent", consent_routes_1.default);
+    app.use("/api/caregiver", caregiver_routes_1.default);
+    app.use("/api/user", user_routes_1.default);
+    app.use(error_1.notFound);
+    app.use(error_1.errorHandler);
+    return app;
+}
+//# sourceMappingURL=app.js.map

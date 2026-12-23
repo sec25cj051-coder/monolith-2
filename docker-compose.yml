@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: caretrail-db
+    environment:
+      POSTGRES_USER: caretrail
+      POSTGRES_PASSWORD: caretrail_dev
+      POSTGRES_DB: caretrail
+    ports:
+      - "5432:5432"
+    volumes:
+      - caretrail_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caretrail -d caretrail"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: caretrail-backend
+    environment:
+      - PORT=4000
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://caretrail:caretrail_dev@postgres:5432/caretrail?schema=public
+      - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+      - JWT_EXPIRES_IN=7d
+      - BCRYPT_SALT_ROUNDS=10
+      - UPLOAD_DIR=/app/uploads
+      - MAX_FILE_SIZE_MB=10
+      - TESSERACT_PATH=tesseract
+      - OCR_DEFAULT_LANGUAGES=eng
+      - LIBRETRANSLATE_URL=${LIBRETRANSLATE_URL:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - ELEVENLABS_API_KEY=${ELEVENLABS_API_KEY:-}
+      - CORS_ORIGIN=http://localhost:3000,http://localhost:4000
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - caretrail_uploads:/app/uploads
+    command: sh -c "npx prisma migrate deploy && npm run start"
+
+volumes:
+  caretrail_postgres_data:
+  caretrail_uploads:
